@@ -41,10 +41,15 @@ NULL
 #'   multi-step plots.
 #' @param title Optional plot title.
 #' @param from_colors Colors for the left-side nodes. In multi-step and
-#'   individual-tracking plots, the colors of all states. Default NULL uses
-#'   the built-in palette.
-#' @param to_colors Colors for the right-side nodes in two-column plots.
-#'   Default NULL uses the built-in palette.
+#'   individual-tracking plots, the colors of all states. Either a named
+#'   vector keyed by state, in which case the palette may name states the
+#'   data does not contain and they are simply ignored, or an unnamed vector
+#'   taken in the order the states appear. States the palette does not cover
+#'   fall back to the built-in palette. Default NULL uses the built-in
+#'   palette throughout.
+#' @param to_colors Colors for the right-side nodes in two-column plots,
+#'   specified like \code{from_colors}. Default NULL reuses
+#'   \code{from_colors}, so one named palette colors both columns.
 #' @param flow_fill Fill color for flows. Default "#888888" (grey). In
 #'   multi-step plots it is replaced by the state colors when
 #'   \code{flow_color_by} is set. Individual-tracking lines do not use it.
@@ -383,21 +388,13 @@ plot_transitions <- function(x,
   n_from <- length(from_states)
   n_to <- length(to_states)
 
-  # Default colors
-  if (is.null(from_colors)) {
-    from_colors <- .default_transition_palette(n_from)
-  }
-  if (is.null(to_colors)) {
-    to_colors <- .default_transition_palette(n_to)
-  }
-
-  # Ensure colors are named
-  if (is.null(names(from_colors))) {
-    names(from_colors) <- from_states
-  }
-  if (is.null(names(to_colors))) {
-    names(to_colors) <- to_states
-  }
+  # Resolve colors over the union of both alphabets, so the two columns agree
+  # on a state's color even when they list the states in a different order.
+  all_states <- union(from_states, to_states)
+  if (is.null(from_colors)) from_colors <- to_colors
+  if (is.null(to_colors)) to_colors <- from_colors
+  from_colors <- .resolve_state_colors(from_colors, all_states)[from_states]
+  to_colors <- .resolve_state_colors(to_colors, all_states)[to_states]
 
   # Calculate node sizes (total flow in/out)
   from_totals <- tapply(trans_df$count, trans_df$from, sum)
@@ -844,6 +841,57 @@ plot_transitions <- function(x,
   colorRampPalette(palette)(n)
 }
 
+#' Resolve a user-supplied color specification against a state alphabet
+#'
+#' Accepts \code{NULL}, an unnamed vector of colors, or a named vector keyed by
+#' state. Names that are not part of \code{states} are ignored, and states
+#' without a color are filled from the default palette, so a palette may cover
+#' more states than the data contains.
+#'
+#' @param colors NULL, an unnamed color vector, or a vector named by state.
+#' @param states Character vector of the states to color.
+#' @return A character vector of colors named by \code{states}.
+#' @noRd
+.resolve_state_colors <- function(colors, states) {
+  states <- as.character(states)
+  n <- length(states)
+  if (n == 0) return(stats::setNames(character(0), character(0)))
+
+  out <- stats::setNames(rep(NA_character_, n), states)
+
+  if (!is.null(colors) && length(colors) > 0) {
+    values <- as.character(colors)
+    nms <- names(colors)
+    named <- if (is.null(nms)) {
+      rep(FALSE, length(values))
+    } else {
+      !is.na(nms) & nzchar(nms)
+    }
+
+    if (any(named)) {
+      lookup <- stats::setNames(values[named], nms[named])
+      # Last entry wins for duplicated names
+      lookup <- lookup[!duplicated(names(lookup), fromLast = TRUE)]
+      hit <- states %in% names(lookup)
+      out[hit] <- unname(lookup[states[hit]])
+    }
+
+    # Unnamed entries fill the still-uncolored states in order
+    if (any(!named)) {
+      spare <- values[!named]
+      open <- which(is.na(out))
+      take <- min(length(spare), length(open))
+      if (take > 0) out[open[seq_len(take)]] <- spare[seq_len(take)]
+    }
+  }
+
+  uncolored <- is.na(out)
+  if (any(uncolored)) {
+    out[uncolored] <- .default_transition_palette(n)[uncolored]
+  }
+  out
+}
+
 #' Multi-step transitions helper
 #' @noRd
 .plot_transitions_multi <- function(matrices, titles, colors,
@@ -874,16 +922,7 @@ plot_transitions <- function(x,
     unlist(lapply(matrices, rownames)),
     unlist(lapply(matrices, colnames))
   ))
-  n_states <- length(all_states)
-
-  # Default colors if not provided
-  if (is.null(colors)) {
-    colors <- .default_transition_palette(n_states)
-    names(colors) <- all_states
-  }
-  if (is.null(names(colors))) {
-    names(colors) <- all_states
-  }
+  colors <- .resolve_state_colors(colors, all_states)
 
   # Default titles
   if (length(titles) < n_columns) {
@@ -1154,16 +1193,7 @@ plot_transitions <- function(x,
   # with a missing time point has no line into or out of that column.
   all_states <- unique(unlist(lapply(df, as.character)))
   all_states <- all_states[!is.na(all_states)]
-  n_states <- length(all_states)
-
-  # Default colors
-  if (is.null(colors)) {
-    colors <- .default_transition_palette(n_states)
-    names(colors) <- all_states
-  }
-  if (is.null(names(colors))) {
-    names(colors) <- all_states
-  }
+  colors <- .resolve_state_colors(colors, all_states)
 
   # Default titles
   if (length(titles) < n_columns) {

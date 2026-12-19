@@ -66,8 +66,12 @@ column names of \code{x}. Pass a character vector to override them.}
 \item{title}{Optional plot title.}
 
 \item{from_colors}{Colors for the left-side nodes. In multi-step and
-individual-tracking plots, the colors of all states. Default NULL uses
-the built-in palette.}
+individual-tracking plots, the colors of all states. Either a named
+vector keyed by state, in which case the palette may name states the
+data does not contain and they are simply ignored, or an unnamed vector
+taken in the order the states appear. States the palette does not cover
+fall back to the built-in palette. Default NULL uses the built-in
+palette throughout.}
 
 \item{flow_color_by}{Color trajectory lines by state. Supports
 \code{"source"}, \code{"destination"}, \code{"first"}, \code{"last"}, or

@@ -1,3 +1,20 @@
+# cograph 2.7.12
+
+## Bug fixes
+
+* `plot_alluvial()`, `plot_transitions()` and `plot_trajectories()` take
+  `from_colors` and `to_colors` as a named vector keyed by state. The palette
+  may name states the data does not contain (they are ignored) and may omit
+  states it does contain (those fall back to the built-in palette), so one
+  shared palette can be reused across figures drawn from different subsets.
+  Omitted states used to leave a node uncoloured in two-column plots and to
+  fail outright in multi-step and trajectory plots, and an unnamed vector
+  shorter than the alphabet raised a `names` error.
+* `to_colors` defaults to `from_colors`, so a single named palette colours
+  both columns of a two-column plot. Both columns are now resolved over the
+  union of their alphabets, so a state keeps one colour even where the two
+  columns list the states in a different order.
+
 # cograph 2.7.11
 
 ## Breaking changes

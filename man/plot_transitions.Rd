@@ -39,6 +39,8 @@ plot_transitions(
   value_fontface = "bold",
   value_nudge = 0.03,
   value_min = 0,
+  value_format = c("count", "proportion", "percent"),
+  value_scale = c("total", "source", "destination"),
   show_totals = FALSE,
   total_size = 4,
   total_color = "white",
@@ -46,7 +48,7 @@ plot_transitions(
   conserve_flow = TRUE,
   min_flow = 0,
   threshold = 0,
-  value_digits = 2,
+  value_digits = NULL,
   column_gap = 1,
   track_individuals = FALSE,
   line_alpha = 0.3,
@@ -182,10 +184,26 @@ Applied to multi-step and individual-tracking plots.}
 "origin" or "destination" positions. Default 0.03.}
 
 \item{value_min}{Minimum count to show a flow value label in multi-step and
-individual-tracking plots. Default 0 (show all). Two-column aggregate
-plots show every nonzero value label when \code{show_values = TRUE}.}
+individual-tracking plots. Always the raw count, whatever
+\code{value_format} is. Default 0 (show all). Two-column aggregate plots
+show every nonzero value label when \code{show_values = TRUE}.}
 
-\item{show_totals}{Logical: show total counts on nodes? Default FALSE.}
+\item{value_format}{How flow and node labels are written: \code{"count"}
+(default) for the raw value, \code{"proportion"} for a decimal share of
+1, or \code{"percent"} for the same share with a \code{\%} sign.}
+
+\item{value_scale}{What a share is taken over when \code{value_format} is
+not \code{"count"}: \code{"total"} (default) divides by all flow, so the
+labels of a column sum to 1 and each one states its band's thickness;
+\code{"source"} divides by the originating node, so the flows leaving a
+state sum to 1 (the conditional transition probability); and
+\code{"destination"} divides by the receiving node. In multi-step and
+individual-tracking plots each step is scaled within itself. Node totals
+from \code{show_totals} always take their share over their own column, a
+share of the source node being 1 by construction.}
+
+\item{show_totals}{Logical: show totals on nodes? Default FALSE. Written
+according to \code{value_format} and \code{value_digits}.}
 
 \item{total_size}{Size of total labels. Default 4.}
 
@@ -206,7 +224,7 @@ individual-tracking plots.}
 below \code{max(threshold, min_flow)} are removed. Default 0.}
 
 \item{value_digits}{Number of decimal places for flow value labels and node
-totals. Default 2.}
+totals. Default NULL uses 2, or 0 when \code{value_format = "percent"}.}
 
 \item{column_gap}{Horizontal spread of columns (0-1) for multi-step and
 individual-tracking plots. Default 1 uses the full width. Smaller values

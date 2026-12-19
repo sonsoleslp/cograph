@@ -101,10 +101,24 @@ NULL
 #'   Applied to multi-step and individual-tracking plots.
 #' @param value_nudge Distance of value labels from node edge when using
 #'   "origin" or "destination" positions. Default 0.03.
+#' @param value_format How flow and node labels are written: \code{"count"}
+#'   (default) for the raw value, \code{"proportion"} for a decimal share of
+#'   1, or \code{"percent"} for the same share with a \code{\%} sign.
+#' @param value_scale What a share is taken over when \code{value_format} is
+#'   not \code{"count"}: \code{"total"} (default) divides by all flow, so the
+#'   labels of a column sum to 1 and each one states its band's thickness;
+#'   \code{"source"} divides by the originating node, so the flows leaving a
+#'   state sum to 1 (the conditional transition probability); and
+#'   \code{"destination"} divides by the receiving node. In multi-step and
+#'   individual-tracking plots each step is scaled within itself. Node totals
+#'   from \code{show_totals} always take their share over their own column, a
+#'   share of the source node being 1 by construction.
 #' @param value_min Minimum count to show a flow value label in multi-step and
-#'   individual-tracking plots. Default 0 (show all). Two-column aggregate
-#'   plots show every nonzero value label when \code{show_values = TRUE}.
-#' @param show_totals Logical: show total counts on nodes? Default FALSE.
+#'   individual-tracking plots. Always the raw count, whatever
+#'   \code{value_format} is. Default 0 (show all). Two-column aggregate plots
+#'   show every nonzero value label when \code{show_values = TRUE}.
+#' @param show_totals Logical: show totals on nodes? Default FALSE. Written
+#'   according to \code{value_format} and \code{value_digits}.
 #' @param total_size Size of total labels. Default 4.
 #' @param total_color Color of total labels. Default "white".
 #' @param total_fontface Font face of total labels. Default "bold". Applied to
@@ -118,7 +132,7 @@ NULL
 #' @param threshold Minimum flow value to display in aggregate plots. Flows
 #'   below \code{max(threshold, min_flow)} are removed. Default 0.
 #' @param value_digits Number of decimal places for flow value labels and node
-#'   totals. Default 2.
+#'   totals. Default NULL uses 2, or 0 when \code{value_format = "percent"}.
 #' @param column_gap Horizontal spread of columns (0-1) for multi-step and
 #'   individual-tracking plots. Default 1 uses the full width. Smaller values
 #'   (e.g., 0.6) bring the columns closer together.
@@ -195,6 +209,8 @@ plot_transitions <- function(x,
                              value_fontface = "bold",
                              value_nudge = 0.03,
                              value_min = 0,
+                             value_format = c("count", "proportion", "percent"),
+                             value_scale = c("total", "source", "destination"),
                              show_totals = FALSE,
                              total_size = 4,
                              total_color = "white",
@@ -202,7 +218,7 @@ plot_transitions <- function(x,
                              conserve_flow = TRUE,
                              min_flow = 0,
                              threshold = 0,
-                             value_digits = 2,
+                             value_digits = NULL,
                              column_gap = 1,
                              track_individuals = FALSE,
                              line_alpha = 0.3,
@@ -219,7 +235,10 @@ plot_transitions <- function(x,
 
   label_position <- match.arg(label_position)
   value_position <- match.arg(value_position)
+  value_format <- match.arg(value_format)
+  value_scale <- match.arg(value_scale)
   bundle_legend_position <- match.arg(bundle_legend_position)
+  value_digits <- .resolve_value_digits(value_digits, value_format)
   if (is.null(value_halo)) value_halo <- label_halo
 
   # Handle tna objects: convert to a format the existing paths understand
@@ -257,6 +276,7 @@ plot_transitions <- function(x,
       value_color = value_color, value_halo = value_halo,
       value_fontface = value_fontface, value_nudge = value_nudge,
       value_min = value_min,
+      value_format = value_format, value_scale = value_scale,
       show_totals = show_totals,
       total_size = total_size, total_color = total_color,
       total_fontface = total_fontface,
@@ -315,6 +335,7 @@ plot_transitions <- function(x,
       value_size = value_size, value_color = value_color,
       value_halo = value_halo, value_fontface = value_fontface,
       value_nudge = value_nudge, value_min = value_min,
+      value_format = value_format, value_scale = value_scale,
       value_digits = value_digits
     )
     if (!is.null(title)) p <- p + labs(title = title)
@@ -355,6 +376,7 @@ plot_transitions <- function(x,
         value_color = value_color, value_halo = value_halo,
         value_fontface = value_fontface, value_nudge = value_nudge,
         value_min = value_min,
+        value_format = value_format, value_scale = value_scale,
         show_totals = show_totals,
         total_size = total_size, total_color = total_color,
         total_fontface = total_fontface,
@@ -506,11 +528,15 @@ plot_transitions <- function(x,
 
   # Add totals on nodes if requested
   if (show_totals) {
+    node_rects$total_label <- .value_label(
+      .display_total_values(node_rects$total, node_rects$side, value_format),
+      value_format, value_digits
+    )
     p <- p +
       geom_text(
         data = node_rects,
         aes(x = (xmin + xmax) / 2, y = (ymin + ymax) / 2,
-            label = round(total, value_digits)),
+            label = total_label),
         size = total_size, color = total_color, fontface = "bold"
       )
   }
@@ -527,11 +553,16 @@ plot_transitions <- function(x,
 
   # Add value labels on flows if requested
   if (show_values && nrow(flow_centers) > 0) {
-    fc <- flow_centers[round(flow_centers$value, value_digits) != 0, ]
+    flow_centers$display <- .display_flow_values(
+      flow_centers$value, flow_centers$from_state, flow_centers$to_state,
+      format = value_format, scale = value_scale
+    )
+    fc <- flow_centers[round(flow_centers$display, value_digits) != 0, ]
     if (nrow(fc) > 0) {
+      fc$value_label <- .value_label(fc$display, value_format, value_digits)
       p <- p + geom_text(
         data = fc,
-        aes(x = x, y = y, label = round(value, value_digits)),
+        aes(x = x, y = y, label = value_label),
         size = value_size,
         color = value_color,
         check_overlap = TRUE
@@ -742,6 +773,8 @@ plot_transitions <- function(x,
       x = label_x,
       y = label_y,
       value = count,
+      from_state = from_state,
+      to_state = to_state,
       stringsAsFactors = FALSE
     )
 
@@ -892,6 +925,72 @@ plot_transitions <- function(x,
   out
 }
 
+#' Flow values as they are displayed
+#'
+#' Turns raw flow counts into the number a label shows: the count itself, its
+#' share of a denominator chosen by \code{scale}, or that share in percentage
+#' points. \code{group} splits the denominator, so each step of a multi-step
+#' plot is normalized within itself.
+#'
+#' @param values Numeric flow counts.
+#' @param from_state,to_state Endpoint states of each flow.
+#' @param group Optional grouping (such as the step index) for the denominator.
+#' @param format One of "count", "proportion" or "percent".
+#' @param scale Denominator: "total", "source" or "destination".
+#' @return A numeric vector the same length as \code{values}.
+#' @noRd
+.display_flow_values <- function(values, from_state, to_state, group = NULL,
+                                 format = "count", scale = "total") {
+  if (identical(format, "count")) return(values)
+  if (is.null(group)) group <- rep(1L, length(values))
+  key <- switch(
+    scale,
+    total = as.character(group),
+    source = paste(group, from_state, sep = "\r"),
+    destination = paste(group, to_state, sep = "\r"),
+    stop("Unknown value_scale: ", scale, call. = FALSE)
+  )
+  out <- values / stats::ave(values, key, FUN = sum)
+  out[!is.finite(out)] <- 0
+  if (identical(format, "percent")) out <- out * 100
+  out
+}
+
+#' Node totals as they are displayed
+#'
+#' A node's share is always taken over its own column, whatever \code{scale}
+#' the flow labels use: a share of the source node would make every left-hand
+#' node 1.
+#'
+#' @param totals Numeric node totals.
+#' @param group Column (or side) each total belongs to.
+#' @param format One of "count", "proportion" or "percent".
+#' @return A numeric vector the same length as \code{totals}.
+#' @noRd
+.display_total_values <- function(totals, group = NULL, format = "count") {
+  if (identical(format, "count")) return(totals)
+  if (is.null(group)) group <- rep(1L, length(totals))
+  out <- totals / stats::ave(totals, as.character(group), FUN = sum)
+  out[!is.finite(out)] <- 0
+  if (identical(format, "percent")) out <- out * 100
+  out
+}
+
+#' Label text for a displayed value
+#' @noRd
+.value_label <- function(display, format = "count", digits = 2) {
+  out <- as.character(round(display, digits))
+  if (identical(format, "percent")) out <- paste0(out, "%")
+  out
+}
+
+#' Decimal places to use when the caller did not choose
+#' @noRd
+.resolve_value_digits <- function(value_digits, value_format) {
+  if (!is.null(value_digits)) return(value_digits)
+  if (identical(value_format, "percent")) 0 else 2
+}
+
 #' Multi-step transitions helper
 #' @noRd
 .plot_transitions_multi <- function(matrices, titles, colors,
@@ -907,6 +1006,8 @@ plot_transitions <- function(x,
                                      value_size, value_color,
                                      value_halo = TRUE, value_fontface = "bold",
                                      value_nudge = 0.03, value_min = 0,
+                                     value_format = "count",
+                                     value_scale = "total",
                                      show_totals,
                                      total_size, total_color,
                                      total_fontface = "bold",
@@ -996,6 +1097,7 @@ plot_transitions <- function(x,
     if (!is.null(flow_data$polys)) {
       flow_data$polys$id <- flow_data$polys$id + poly_offset
       flow_data$centers$id <- flow_data$centers$id + poly_offset
+      flow_data$centers$step <- step
       all_polys[[step]] <- flow_data$polys
       all_centers[[step]] <- flow_data$centers
       poly_offset <- max(flow_data$polys$id)
@@ -1109,21 +1211,29 @@ plot_transitions <- function(x,
 
   # Add totals
   if (show_totals) {
+    node_rects$total_label <- .value_label(
+      .display_total_values(node_rects$total, node_rects$col, value_format),
+      value_format, value_digits
+    )
     p <- p + geom_text(
       data = node_rects,
-      aes(x = x_pos, y = (ymin + ymax) / 2,
-          label = round(total, value_digits)),
+      aes(x = x_pos, y = (ymin + ymax) / 2, label = total_label),
       size = total_size, color = total_color, fontface = total_fontface
     )
   }
 
   # Add values on flows
   if (show_values && nrow(flow_centers) > 0) {
-    fc <- flow_centers[round(flow_centers$value, value_digits) != 0, ]
+    flow_centers$display <- .display_flow_values(
+      flow_centers$value, flow_centers$from_state, flow_centers$to_state,
+      group = flow_centers$step, format = value_format, scale = value_scale
+    )
+    fc <- flow_centers[round(flow_centers$display, value_digits) != 0, ]
     if (value_min > 0) fc <- fc[fc$value >= value_min, ]
     if (nrow(fc) > 0) {
+      fc$value_label <- .value_label(fc$display, value_format, value_digits)
       p <- .text_or_halo(p, fc,
-        aes(x = x, y = y, label = round(value, value_digits)),
+        aes(x = x, y = y, label = value_label),
         hjust = 0.5, size = value_size, halo = value_halo,
         color = value_color, fontface = value_fontface)
     }
@@ -1184,6 +1294,8 @@ plot_transitions <- function(x,
                                      value_fontface = "bold",
                                      value_nudge = 0.03,
                                      value_min = 0,
+                                     value_format = "count",
+                                     value_scale = "total",
                                      value_digits = 2) {
 
   n_columns <- ncol(df)
@@ -1577,10 +1689,13 @@ plot_transitions <- function(x,
 
   # Add totals
   if (show_totals) {
+    node_rects$total_label <- .value_label(
+      .display_total_values(node_rects$total, node_rects$col, value_format),
+      value_format, value_digits
+    )
     p <- p + geom_text(
       data = node_rects,
-      aes(x = x_pos, y = (ymin + ymax) / 2,
-          label = round(total, value_digits)),
+      aes(x = x_pos, y = (ymin + ymax) / 2, label = total_label),
       size = total_size, color = total_color, fontface = total_fontface
     )
   }
@@ -1652,7 +1767,8 @@ plot_transitions <- function(x,
           }
 
           value_labels[[length(value_labels) + 1]] <- data.frame(
-            x = lx, y = ly, value = round(count, value_digits),
+            x = lx, y = ly, value = count,
+            from_state = fs, to_state = ts, step = seg,
             stringsAsFactors = FALSE
           )
         }
@@ -1660,12 +1776,18 @@ plot_transitions <- function(x,
     }
     if (length(value_labels) > 0) {
       val_df <- do.call(rbind, value_labels)
-      val_df <- val_df[val_df$value != 0, ]
+      val_df$display <- .display_flow_values(
+        val_df$value, val_df$from_state, val_df$to_state,
+        group = val_df$step, format = value_format, scale = value_scale
+      )
+      val_df <- val_df[round(val_df$display, value_digits) != 0, ]
       if (value_min > 0) val_df <- val_df[val_df$value >= value_min, ]
+      val_df$value_label <- .value_label(val_df$display, value_format,
+                                         value_digits)
     }
     if (length(value_labels) > 0 && nrow(val_df) > 0) {
       p <- .text_or_halo(p, val_df,
-        aes(x = x, y = y, label = value),
+        aes(x = x, y = y, label = value_label),
         hjust = 0.5, size = value_size, halo = value_halo,
         color = value_color, fontface = value_fontface)
     }
@@ -1763,6 +1885,8 @@ plot_alluvial <- function(x,
                           value_fontface = "bold",
                           value_nudge = 0.03,
                           value_min = 0,
+                          value_format = c("count", "proportion", "percent"),
+                          value_scale = c("total", "source", "destination"),
                           show_totals = FALSE,
                           total_size = 4,
                           total_color = "white",
@@ -1770,7 +1894,7 @@ plot_alluvial <- function(x,
                           conserve_flow = TRUE,
                           min_flow = 0,
                           threshold = 0,
-                          value_digits = 2,
+                          value_digits = NULL,
                           column_gap = 1) {
 
   plot_transitions(
@@ -1806,6 +1930,8 @@ plot_alluvial <- function(x,
     value_fontface = value_fontface,
     value_nudge = value_nudge,
     value_min = value_min,
+    value_format = value_format,
+    value_scale = value_scale,
     show_totals = show_totals,
     total_size = total_size,
     total_color = total_color,
@@ -1886,7 +2012,9 @@ plot_trajectories <- function(x,
                               value_fontface = "bold",
                               value_nudge = 0.03,
                               value_min = 0,
-                              value_digits = 2,
+                              value_format = c("count", "proportion", "percent"),
+                              value_scale = c("total", "source", "destination"),
+                              value_digits = NULL,
                               column_gap = 1,
                               proportional_nodes = TRUE,
                               node_label_format = NULL,
@@ -1935,6 +2063,8 @@ plot_trajectories <- function(x,
     value_fontface = value_fontface,
     value_nudge = value_nudge,
     value_min = value_min,
+    value_format = value_format,
+    value_scale = value_scale,
     value_digits = value_digits,
     column_gap = column_gap,
     track_individuals = TRUE,

@@ -1,3 +1,21 @@
+# cograph 2.7.13
+
+## New features
+
+* `plot_alluvial()`, `plot_transitions()` and `plot_trajectories()` gain
+  `value_format` and `value_scale`, which control the labels drawn by
+  `show_values` and `show_totals`. `value_format` is `"count"` (default,
+  unchanged), `"proportion"` for a decimal share of 1, or `"percent"` for the
+  same share with a `%` sign. `value_scale` chooses what the share is taken
+  over: `"total"` (default) divides by all flow, so the labels of a step sum
+  to 1 and each states its band's thickness; `"source"` divides by the
+  originating node, so the flows leaving a state sum to 1; `"destination"`
+  divides by the receiving node. Multi-step and individual-tracking plots
+  scale each step within itself, and node totals always take their share over
+  their own column. `value_min` keeps filtering on the raw count.
+* `value_digits` defaults to `NULL`, which means 2 decimals as before, or 0
+  when `value_format = "percent"`.
+
 # cograph 2.7.12
 
 ## Bug fixes

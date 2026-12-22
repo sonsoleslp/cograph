@@ -41,6 +41,7 @@ plot_trajectories(
   value_min = 0,
   value_format = c("count", "proportion", "percent"),
   value_scale = c("total", "source", "destination"),
+  label_wrap = NULL,
   value_digits = NULL,
   column_gap = 1,
   proportional_nodes = TRUE,
@@ -89,12 +90,15 @@ NULL. Default \code{"first"}.}
 
 \item{label_position}{Position of node labels: "beside" (default),
 "inside", "above", "below", "outside". In multi-step and
-individual-tracking plots, "beside" and "outside" label the first and
-last columns only. See \code{mid_label_position} for middle columns.}
+individual-tracking plots, "beside" and "outside" read outward from the
+first and last columns; middle columns are placed by
+\code{mid_label_position}.}
 
 \item{mid_label_position}{Position of labels for intermediate (middle)
-columns in individual-tracking plots. Same options as
-\code{label_position}. Default NULL uses \code{label_position}.}
+columns in multi-step and individual-tracking plots. Same options as
+\code{label_position}. Default NULL uses \code{label_position}, except
+that "outside" becomes "beside", there being no outward side for a middle
+column.}
 
 \item{label_halo}{Logical: add a white halo around labels and column
 titles? Default TRUE.}
@@ -179,6 +183,11 @@ individual-tracking plots each step is scaled within itself. Node totals
 from \code{show_totals} always take their share over their own column, a
 share of the source node being 1 by construction.}
 
+\item{label_wrap}{Character width to wrap node labels at, folding a long
+state name onto several lines. Line breaks already in a label, including
+one written into \code{node_label_format}, are kept and each segment is
+wrapped on its own. Default NULL (no wrapping).}
+
 \item{value_digits}{Number of decimal places for flow value labels and node
 totals. Default NULL uses 2, or 0 when \code{value_format = "percent"}.}
 
@@ -189,10 +198,6 @@ individual-tracking plots. Default 1 uses the full width. Smaller values
 \item{proportional_nodes}{Logical: size nodes proportionally to counts in
 individual-tracking plots? When FALSE, all states in a column have equal
 height. Default TRUE.}
-
-\item{node_label_format}{Format string for node labels with \code{{state}}
-and \code{{count}} placeholders in individual-tracking plots, for
-example \code{"{state} (n={count})"}. Default NULL (plain state name).}
 
 \item{bundle_size}{Controls line bundling for large datasets in
 individual-tracking plots. Default NULL (no bundling). A value of 1 or

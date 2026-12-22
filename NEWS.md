@@ -1,3 +1,34 @@
+# cograph 2.7.14
+
+## New features
+
+* `label_wrap` folds a long stratum label onto several lines, at a character
+  width, in `plot_alluvial()`, `plot_transitions()` and `plot_trajectories()`.
+  Line breaks already in a label, including one written into
+  `node_label_format`, are kept and each segment is wrapped on its own.
+* `plot_alluvial()` and `plot_transitions()` gain `mid_label_position`, which
+  places the labels of the intermediate columns of a multi-step plot.
+* `node_label_format` writes a node's value into its stratum label in every
+  transition plot, not only in `plot_trajectories()`. `plot_alluvial()` gains
+  the argument, and `plot_transitions()` now acts on it for two-column and
+  multi-step plots instead of accepting it and silently ignoring it.
+  `{count}` follows `value_format` and `value_digits`, so
+  `node_label_format = "{state} ({count})"` with `value_format = "percent"`
+  gives labels such as `"Light (36%)"`. A node's share is taken over its own
+  column, as for `show_totals`. With the default `value_format = "count"` the
+  labels are the raw totals, so existing `plot_trajectories()` calls are
+  unchanged.
+
+## Bug fixes
+
+* Multi-step plots label every column. With `label_position = "beside"` or
+  `"outside"` they labelled the first and last columns only, so the states of
+  the intermediate columns were never named. The outer columns still read
+  outward and the middle ones follow `mid_label_position`.
+* A column title is drawn clear of node labels placed above the nodes
+  (`label_position = "above"`), instead of being overprinted by them, and the
+  panel is extended to reach the title.
+
 # cograph 2.7.13
 
 ## New features

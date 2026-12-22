@@ -64,13 +64,20 @@ NULL
 #' @param node_border Border color for nodes. Default NA (no border).
 #' @param node_spacing Vertical spacing between nodes (0-1 scale). Default 0.02.
 #' @param label_size Size of node labels. Default 3.5.
+#' @param label_wrap Character width to wrap node labels at, folding a long
+#'   state name onto several lines. Line breaks already in a label, including
+#'   one written into \code{node_label_format}, are kept and each segment is
+#'   wrapped on its own. Default NULL (no wrapping).
 #' @param label_position Position of node labels: "beside" (default),
 #'   "inside", "above", "below", "outside". In multi-step and
-#'   individual-tracking plots, "beside" and "outside" label the first and
-#'   last columns only. See \code{mid_label_position} for middle columns.
+#'   individual-tracking plots, "beside" and "outside" read outward from the
+#'   first and last columns; middle columns are placed by
+#'   \code{mid_label_position}.
 #' @param mid_label_position Position of labels for intermediate (middle)
-#'   columns in individual-tracking plots. Same options as
-#'   \code{label_position}. Default NULL uses \code{label_position}.
+#'   columns in multi-step and individual-tracking plots. Same options as
+#'   \code{label_position}. Default NULL uses \code{label_position}, except
+#'   that "outside" becomes "beside", there being no outward side for a middle
+#'   column.
 #' @param label_halo Logical: add a white halo around labels and column
 #'   titles? Default TRUE.
 #' @param label_color Color of state name labels. Default "black". Applied to
@@ -150,9 +157,12 @@ NULL
 #' @param proportional_nodes Logical: size nodes proportionally to counts in
 #'   individual-tracking plots? When FALSE, all states in a column have equal
 #'   height. Default TRUE.
-#' @param node_label_format Format string for node labels with \code{{state}}
-#'   and \code{{count}} placeholders in individual-tracking plots, for
-#'   example \code{"{state} (n={count})"}. Default NULL (plain state name).
+#' @param node_label_format Format string for the stratum (node) labels, with
+#'   \code{{state}} and \code{{count}} placeholders, for example
+#'   \code{"{state} (n={count})"}. \code{{count}} is written according to
+#'   \code{value_format} and \code{value_digits}, so
+#'   \code{value_format = "percent"} gives labels such as
+#'   \code{"Light (36%)"}. Default NULL (plain state name).
 #' @param bundle_size Controls line bundling for large datasets in
 #'   individual-tracking plots. Default NULL (no bundling). A value of 1 or
 #'   more sets the number of cases each line represents. A value in (0, 1)
@@ -211,6 +221,7 @@ plot_transitions <- function(x,
                              value_min = 0,
                              value_format = c("count", "proportion", "percent"),
                              value_scale = c("total", "source", "destination"),
+                             label_wrap = NULL,
                              show_totals = FALSE,
                              total_size = 4,
                              total_color = "white",
@@ -277,6 +288,9 @@ plot_transitions <- function(x,
       value_fontface = value_fontface, value_nudge = value_nudge,
       value_min = value_min,
       value_format = value_format, value_scale = value_scale,
+      node_label_format = node_label_format,
+      mid_label_position = mid_label_position,
+      label_wrap = label_wrap,
       show_totals = show_totals,
       total_size = total_size, total_color = total_color,
       total_fontface = total_fontface,
@@ -336,6 +350,7 @@ plot_transitions <- function(x,
       value_halo = value_halo, value_fontface = value_fontface,
       value_nudge = value_nudge, value_min = value_min,
       value_format = value_format, value_scale = value_scale,
+      label_wrap = label_wrap,
       value_digits = value_digits
     )
     if (!is.null(title)) p <- p + labs(title = title)
@@ -377,6 +392,9 @@ plot_transitions <- function(x,
         value_fontface = value_fontface, value_nudge = value_nudge,
         value_min = value_min,
         value_format = value_format, value_scale = value_scale,
+        node_label_format = node_label_format,
+        mid_label_position = mid_label_position,
+        label_wrap = label_wrap,
         show_totals = show_totals,
         total_size = total_size, total_color = total_color,
         total_fontface = total_fontface,
@@ -481,6 +499,11 @@ plot_transitions <- function(x,
     ) +
     scale_fill_identity()
 
+  node_rects$label <- .apply_node_label_format(
+    node_rects$label, node_rects$total, node_rects$side,
+    node_label_format, value_format, value_digits, label_wrap
+  )
+
   from_data <- node_rects[node_rects$side == "from", ]
   to_data <- node_rects[node_rects$side == "to", ]
 
@@ -542,7 +565,10 @@ plot_transitions <- function(x,
   }
 
   # Column titles
-  title_y <- max(node_rects$ymax) + 0.08
+  title_y <- max(node_rects$ymax) + .title_clearance(
+    if (label_position == "above") node_rects$label else character(0),
+    label_size, label_nudge, 0.08, title_size
+  )
   title_x_left <- x_left + node_width / 2
   title_x_right <- x_right - node_width / 2
 
@@ -572,7 +598,11 @@ plot_transitions <- function(x,
 
   p <- p +
     # Theme
-    coord_cartesian(xlim = c(-0.15, 1.15), ylim = c(min(node_rects$ymin) - 0.1, max(node_rects$ymax) + 0.15), clip = "off") +
+    coord_cartesian(
+      xlim = c(-0.15, 1.15),
+      ylim = c(min(node_rects$ymin) - 0.1,
+               max(title_y + 0.05, max(node_rects$ymax) + 0.15)),
+      clip = "off") +
     theme_void() +
     theme(
       plot.margin = margin(20, 20, 20, 20)
@@ -984,11 +1014,135 @@ plot_transitions <- function(x,
   out
 }
 
+#' Merge a node's value into its label
+#'
+#' Expands \code{{state}} and \code{{count}} in a \code{node_label_format}
+#' string. \code{{count}} is written the same way a flow label would be, so
+#' \code{value_format = "percent"} puts a percentage in the stratum label.
+#'
+#' @param labels State names, one per node.
+#' @param totals Node totals, one per node.
+#' @param group Column (or side) each node belongs to, for the share.
+#' @param node_label_format Format string, or NULL to leave labels alone.
+#' @param value_format,value_digits As in \code{plot_transitions()}.
+#' @param label_wrap Character width to wrap to, or NULL for no wrapping.
+#' @return A character vector of labels.
+#' @noRd
+.apply_node_label_format <- function(labels, totals, group, node_label_format,
+                                     value_format = "count", value_digits = 2,
+                                     label_wrap = NULL) {
+  if (!is.null(node_label_format)) {
+    shown <- .value_label(
+      .display_total_values(totals, group, value_format),
+      value_format, value_digits
+    )
+    labels <- mapply(function(state, count) {
+      out <- gsub("{state}", state, node_label_format, fixed = TRUE)
+      gsub("{count}", count, out, fixed = TRUE)
+    }, labels, shown, USE.NAMES = FALSE)
+  }
+  .wrap_labels(labels, label_wrap)
+}
+
+#' Wrap labels to a character width
+#'
+#' Line breaks already in a label are kept, and each segment between them is
+#' wrapped on its own, so a format string such as \code{"{state}\n{count}"}
+#' keeps its own break and only the long part is folded.
+#'
+#' @param labels Character vector of labels.
+#' @param width Character width, or NULL/non-positive for no wrapping.
+#' @return A character vector the same length as \code{labels}.
+#' @noRd
+.wrap_labels <- function(labels, width = NULL) {
+  if (is.null(width) || !is.numeric(width) || !is.finite(width) || width <= 0) {
+    return(labels)
+  }
+  vapply(as.character(labels), function(label) {
+    if (is.na(label)) return(label)
+    segments <- strsplit(label, "\n", fixed = TRUE)[[1]]
+    if (length(segments) == 0) return(label)
+    wrapped <- vapply(segments, function(segment) {
+      paste(strwrap(segment, width = width), collapse = "\n")
+    }, character(1), USE.NAMES = FALSE)
+    paste(wrapped, collapse = "\n")
+  }, character(1), USE.NAMES = FALSE)
+}
+
 #' Decimal places to use when the caller did not choose
 #' @noRd
 .resolve_value_digits <- function(value_digits, value_format) {
   if (!is.null(value_digits)) return(value_digits)
   if (identical(value_format, "percent")) 0 else 2
+}
+
+#' Draw node labels at one of the supported positions
+#'
+#' Shared by the multi-step and individual-tracking builders, whose node
+#' rectangles both carry \code{x_pos}.
+#'
+#' @param p A ggplot object.
+#' @param data Node rectangles to label.
+#' @param pos One of "beside", "outside", "above", "below", "inside".
+#' @param halo,label_size,label_nudge,label_color,label_fontface Styling.
+#' @return The ggplot object with the labels added.
+#' @noRd
+.add_transition_labels <- function(p, data, pos, halo, label_size,
+                                   label_nudge = 0.02, label_color = "black",
+                                   label_fontface = "plain") {
+  if (nrow(data) == 0L) return(p)
+  nudge <- label_nudge
+  if (pos == "beside") {
+    p <- .text_or_halo(p, data,
+      aes(x = xmax + nudge, y = (ymin + ymax) / 2, label = label),
+      hjust = 0, size = label_size, halo = halo,
+      color = label_color, fontface = label_fontface)
+  } else if (pos == "outside") {
+    p <- .text_or_halo(p, data,
+      aes(x = xmin - nudge, y = (ymin + ymax) / 2, label = label),
+      hjust = 1, size = label_size, halo = halo,
+      color = label_color, fontface = label_fontface)
+  } else if (pos == "above") {
+    p <- .text_or_halo(p, data,
+      aes(x = x_pos, y = ymax + nudge, label = label),
+      hjust = 0.5, vjust = 0, size = label_size, halo = halo,
+      color = label_color, fontface = label_fontface)
+  } else if (pos == "below") {
+    p <- .text_or_halo(p, data,
+      aes(x = x_pos, y = ymin - nudge, label = label),
+      hjust = 0.5, vjust = 1, size = label_size, halo = halo,
+      color = label_color, fontface = label_fontface)
+  } else if (pos == "inside") {
+    p <- p + geom_text(
+      data = data,
+      aes(x = x_pos, y = (ymin + ymax) / 2, label = label),
+      hjust = 0.5, size = label_size * 0.8, color = "white",
+      fontface = label_fontface
+    )
+  }
+  p
+}
+
+#' Vertical clearance a column title needs above the node tops
+#'
+#' Labels drawn above the nodes sit between the node and its title, so the
+#' title is lifted by the height of the tallest label instead of overlapping
+#' it.
+#'
+#' @param labels The labels being drawn above the nodes.
+#' @param label_size Text size of those labels.
+#' @param label_nudge Gap between node top and label.
+#' @param base Clearance to use when nothing is drawn above.
+#' @return A numeric offset to add to the highest node top.
+#' @noRd
+.title_clearance <- function(labels, label_size, label_nudge, base,
+                             title_size = 5) {
+  if (length(labels) == 0) return(base)
+  lines <- max(lengths(strsplit(as.character(labels), "\n", fixed = TRUE)), 1)
+  # Text size is in points and the axis in data units, so the conversion
+  # depends on the device. These coefficients clear the labels at the default
+  # figure sizes and err on the side of extra space.
+  label_nudge + lines * label_size * 0.016 + title_size * 0.008 + base
 }
 
 #' Multi-step transitions helper
@@ -1008,6 +1162,9 @@ plot_transitions <- function(x,
                                      value_nudge = 0.03, value_min = 0,
                                      value_format = "count",
                                      value_scale = "total",
+                                     node_label_format = NULL,
+                                     mid_label_position = NULL,
+                                     label_wrap = NULL,
                                      show_totals,
                                      total_size, total_color,
                                      total_fontface = "bold",
@@ -1132,6 +1289,11 @@ plot_transitions <- function(x,
 
   node_rects <- do.call(rbind, all_rects)
 
+  node_rects$label <- .apply_node_label_format(
+    node_rects$label, node_rects$total, node_rects$col,
+    node_label_format, value_format, value_digits, label_wrap
+  )
+
   # Assign flow colors based on flow_color_by
   if (!is.null(flow_color_by) && flow_color_by %in% c("source", "destination")) {
     if (flow_color_by == "source") {
@@ -1161,53 +1323,39 @@ plot_transitions <- function(x,
     ) +
     scale_fill_identity()
 
-  # Add labels based on position
-  nudge <- label_nudge
-  if (label_position == "beside") {
-    left_data <- node_rects[node_rects$col == 1, ]
-    right_data <- node_rects[node_rects$col == n_columns, ]
-    p <- .text_or_halo(p, left_data,
-      aes(x = xmax + nudge, y = (ymin + ymax) / 2, label = label),
-      hjust = 0, size = label_size, halo = label_halo,
-      color = label_color, fontface = label_fontface)
-    p <- .text_or_halo(p, right_data,
-      aes(x = xmin - nudge, y = (ymin + ymax) / 2, label = label),
-      hjust = 1, size = label_size, halo = label_halo,
-      color = label_color, fontface = label_fontface)
-
-  } else if (label_position == "outside") {
-    left_data <- node_rects[node_rects$col == 1, ]
-    right_data <- node_rects[node_rects$col == n_columns, ]
-    p <- .text_or_halo(p, left_data,
-      aes(x = xmin - nudge, y = (ymin + ymax) / 2, label = label),
-      hjust = 1, size = label_size, halo = label_halo,
-      color = label_color, fontface = label_fontface)
-    p <- .text_or_halo(p, right_data,
-      aes(x = xmax + nudge, y = (ymin + ymax) / 2, label = label),
-      hjust = 0, size = label_size, halo = label_halo,
-      color = label_color, fontface = label_fontface)
-
-  } else if (label_position == "above") {
-    p <- .text_or_halo(p, node_rects,
-      aes(x = x_pos, y = ymax + nudge, label = label),
-      hjust = 0.5, vjust = 0, size = label_size, halo = label_halo,
-      color = label_color, fontface = label_fontface)
-
-  } else if (label_position == "below") {
-    p <- .text_or_halo(p, node_rects,
-      aes(x = x_pos, y = ymin - nudge, label = label),
-      hjust = 0.5, vjust = 1, size = label_size, halo = label_halo,
-      color = label_color, fontface = label_fontface)
-
-  } else if (label_position == "inside") {
-    # Inside labels don't need halo (white on colored background)
-    p <- p + geom_text(
-      data = node_rects,
-      aes(x = x_pos, y = (ymin + ymax) / 2, label = label),
-      hjust = 0.5, size = label_size * 0.8, color = "white",
-      fontface = label_fontface
-    )
+  # Label every column. "beside" and "outside" read outward from the edge
+  # columns, so middle columns fall back to mid_label_position, which defaults
+  # to "beside" for them -- previously they were left unlabelled entirely.
+  valid_positions <- c("beside", "inside", "above", "below", "outside")
+  mid_pos <- if (is.null(mid_label_position)) {
+    if (label_position == "outside") "beside" else label_position
+  } else {
+    match.arg(mid_label_position, valid_positions)
   }
+
+  is_edge <- node_rects$col == 1 | node_rects$col == n_columns
+  edge_rects <- node_rects[is_edge, , drop = FALSE]
+  mid_rects <- node_rects[!is_edge, , drop = FALSE]
+
+  if (label_position %in% c("beside", "outside")) {
+    # The first column reads one way and the last the other, so they are drawn
+    # separately; the sides swap between "beside" and "outside".
+    first_pos <- if (label_position == "beside") "beside" else "outside"
+    last_pos <- if (label_position == "beside") "outside" else "beside"
+    p <- .add_transition_labels(
+      p, node_rects[node_rects$col == 1, , drop = FALSE], first_pos,
+      label_halo, label_size, label_nudge, label_color, label_fontface)
+    p <- .add_transition_labels(
+      p, node_rects[node_rects$col == n_columns, , drop = FALSE], last_pos,
+      label_halo, label_size, label_nudge, label_color, label_fontface)
+  } else {
+    p <- .add_transition_labels(
+      p, edge_rects, label_position,
+      label_halo, label_size, label_nudge, label_color, label_fontface)
+  }
+  p <- .add_transition_labels(
+    p, mid_rects, mid_pos,
+    label_halo, label_size, label_nudge, label_color, label_fontface)
 
   # Add totals
   if (show_totals) {
@@ -1240,7 +1388,12 @@ plot_transitions <- function(x,
   }
 
   # Add column titles
-  title_y <- max(node_rects$ymax) + 0.04
+  above_labels <- node_rects$label[
+    (is_edge & label_position == "above") | (!is_edge & mid_pos == "above")
+  ]
+  title_y <- max(node_rects$ymax) + .title_clearance(
+    above_labels, label_size, label_nudge, 0.04, title_size
+  )
   for (col in seq_len(n_columns)) {
     p <- .annotate_or_halo(p, x_positions[col], title_y, titles[col],
                             title_size, label_halo,
@@ -1251,7 +1404,8 @@ plot_transitions <- function(x,
   p <- p +
     coord_cartesian(
       xlim = c(-0.15, 1.15),
-      ylim = c(min(node_rects$ymin) - 0.05, max(node_rects$ymax) + 0.1),
+      ylim = c(min(node_rects$ymin) - 0.05,
+               max(title_y + 0.05, max(node_rects$ymax) + 0.1)),
       clip = "off"
     ) +
     theme_void() +
@@ -1296,6 +1450,7 @@ plot_transitions <- function(x,
                                      value_min = 0,
                                      value_format = "count",
                                      value_scale = "total",
+                                     label_wrap = NULL,
                                      value_digits = 2) {
 
   n_columns <- ncol(df)
@@ -1581,13 +1736,10 @@ plot_transitions <- function(x,
 
   node_rects <- do.call(rbind, all_rects)
 
-  # Apply node_label_format if specified
-  if (!is.null(node_label_format)) {
-    node_rects$label <- mapply(function(state, count) {
-      out <- gsub("{state}", state, node_label_format, fixed = TRUE)
-      gsub("{count}", count, out, fixed = TRUE)
-    }, node_rects$label, node_rects$total, USE.NAMES = FALSE)
-  }
+  node_rects$label <- .apply_node_label_format(
+    node_rects$label, node_rects$total, node_rects$col,
+    node_label_format, value_format, value_digits, label_wrap
+  )
 
   # Create plot
   if (!is.null(bundle_size)) {
@@ -1701,7 +1853,12 @@ plot_transitions <- function(x,
   }
 
   # Add titles
-  title_y <- max(node_rects$ymax) + 0.04
+  above_labels <- node_rects$label[
+    (is_edge & label_position == "above") | (!is_edge & mid_pos == "above")
+  ]
+  title_y <- max(node_rects$ymax) + .title_clearance(
+    above_labels, label_size, label_nudge, 0.04, title_size
+  )
   for (col in seq_len(n_columns)) {
     p <- .annotate_or_halo(p, x_positions[col], title_y, titles[col],
                             title_size, label_halo,
@@ -1823,6 +1980,7 @@ plot_transitions <- function(x,
   if (show_bundle_legend && bundle_legend_position == "top") {
     y_top <- max(node_rects$ymax) + 0.14
   }
+  y_top <- max(y_top, title_y + 0.05)
   p <- p +
     coord_cartesian(
       xlim = c(-0.15, 1.15),
@@ -1887,6 +2045,9 @@ plot_alluvial <- function(x,
                           value_min = 0,
                           value_format = c("count", "proportion", "percent"),
                           value_scale = c("total", "source", "destination"),
+                          node_label_format = NULL,
+                          mid_label_position = NULL,
+                          label_wrap = NULL,
                           show_totals = FALSE,
                           total_size = 4,
                           total_color = "white",
@@ -1932,6 +2093,9 @@ plot_alluvial <- function(x,
     value_min = value_min,
     value_format = value_format,
     value_scale = value_scale,
+    node_label_format = node_label_format,
+    mid_label_position = mid_label_position,
+    label_wrap = label_wrap,
     show_totals = show_totals,
     total_size = total_size,
     total_color = total_color,
@@ -2014,6 +2178,7 @@ plot_trajectories <- function(x,
                               value_min = 0,
                               value_format = c("count", "proportion", "percent"),
                               value_scale = c("total", "source", "destination"),
+                              label_wrap = NULL,
                               value_digits = NULL,
                               column_gap = 1,
                               proportional_nodes = TRUE,
@@ -2065,6 +2230,7 @@ plot_trajectories <- function(x,
     value_min = value_min,
     value_format = value_format,
     value_scale = value_scale,
+    label_wrap = label_wrap,
     value_digits = value_digits,
     column_gap = column_gap,
     track_individuals = TRUE,

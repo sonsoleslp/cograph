@@ -809,3 +809,120 @@ test_that("a zero-summing group yields 0, not NaN or Inf", {
   expect_false(any(grepl("NaN|Inf", labels)))
   expect_identical(labels, "0%")
 })
+
+
+# =========================================================================
+# node_label_format: the value written into the stratum (node) label.
+# It used to work in plot_trajectories() only -- plot_transitions() accepted
+# it and silently ignored it, and plot_alluvial() did not accept it at all.
+# =========================================================================
+
+# Labels that are not column titles: the strata, however they are written.
+stratum_labels <- function(p, titles = title_names) {
+  built <- ggplot2::ggplot_build(p)
+  out <- character(0)
+  for (layer in built$data) {
+    if ("label" %in% names(layer)) out <- c(out, as.character(layer$label))
+  }
+  setdiff(unique(out), titles)
+}
+
+test_that("node_label_format reaches every plot type", {
+  m <- count_matrix()
+  df <- multi_col_data_frame(n = 24, seed = 4)
+  fmt <- "{state} ({count})"
+
+  for (p in list(
+    plot_alluvial(m, node_label_format = fmt),
+    plot_transitions(m, node_label_format = fmt),
+    plot_alluvial(df, node_label_format = fmt),
+    plot_transitions(df, node_label_format = fmt),
+    plot_transitions(transition_matrices(df), node_label_format = fmt),
+    plot_trajectories(df, node_label_format = fmt)
+  )) {
+    labels <- stratum_labels(p)
+    expect_true(length(labels) > 0)
+    expect_true(all(grepl("^[A-Za-z]+ \\([0-9.]+\\)$", labels)),
+                info = paste(labels, collapse = " | "))
+  }
+})
+
+test_that("a plain state name is the default", {
+  m <- count_matrix()
+  expect_setequal(stratum_labels(plot_alluvial(m)), state_names)
+  expect_setequal(stratum_labels(plot_transitions(m)), state_names)
+})
+
+test_that("{count} follows value_format in the stratum label", {
+  m <- count_matrix()
+  pct <- stratum_labels(plot_alluvial(m, node_label_format = "{state} ({count})",
+                                      value_format = "percent"))
+  expect_true("A (36%)" %in% pct)   # row sum 90 of 250
+  expect_true("A (32%)" %in% pct)   # column sum 80 of 250
+
+  prop <- stratum_labels(plot_alluvial(m, node_label_format = "{state}: {count}",
+                                       value_format = "proportion"))
+  expect_true("A: 0.36" %in% prop)
+
+  counts <- stratum_labels(plot_alluvial(m, node_label_format = "{state} ({count})"))
+  expect_true("A (90)" %in% counts)
+})
+
+test_that("the trajectory default is unchanged by the shared formatter", {
+  df <- multi_col_data_frame(n = 24, seed = 4)
+  labels <- stratum_labels(plot_trajectories(df,
+                                             node_label_format = "{state} (n={count})"))
+  # Raw counts, as before value_format existed.
+  counts <- as.numeric(sub(".*n=([0-9]+)\\)$", "\\1", labels))
+  expect_true(all(counts == round(counts)))
+  expect_true(all(counts %in% c(table(df$T1), table(df$T2), table(df$T3))))
+})
+
+test_that("stratum shares are taken over their own column", {
+  df <- multi_col_data_frame(n = 24, seed = 4)
+  built <- ggplot2::ggplot_build(
+    plot_alluvial(df, node_label_format = "{count}",
+                  value_format = "proportion", value_digits = 10,
+                  label_position = "inside"))
+  # Edge and middle columns are drawn as separate layers, so collect every
+  # numeric label across layers and key by position, which also discards the
+  # repeats a halo would add.
+  rows <- NULL
+  for (layer in built$data) {
+    if (!all(c("label", "x", "y") %in% names(layer))) next
+    nums <- suppressWarnings(as.numeric(as.character(layer$label)))
+    keep <- !is.na(nums)
+    if (any(keep)) {
+      rows <- rbind(rows, data.frame(
+        x = round(layer$x[keep], 2), y = round(layer$y[keep], 4),
+        value = nums[keep]
+      ))
+    }
+  }
+  expect_false(is.null(rows))
+  rows <- rows[!duplicated(rows[, c("x", "y")]), ]
+  # One node per state per column, each column summing to 1.
+  expect_equal(length(unique(rows$x)), ncol(df))
+  expect_equal(sum(rows$value), ncol(df))
+})
+
+test_that("a format string without placeholders is used literally", {
+  m <- count_matrix()
+  expect_identical(stratum_labels(plot_alluvial(m, node_label_format = "x")), "x")
+})
+
+test_that("node_label_format composes with show_totals and label_position", {
+  m <- count_matrix()
+  for (pos in c("beside", "inside", "above", "below", "outside")) {
+    labels <- stratum_labels(
+      plot_alluvial(m, node_label_format = "{state} ({count})",
+                    value_format = "percent", label_position = pos))
+    expect_true(any(grepl("^A \\([0-9]+%\\)$", labels)), info = pos)
+  }
+  # With show_totals the node also carries its own number; both appear.
+  both <- stratum_labels(
+    plot_alluvial(m, node_label_format = "{state} ({count})",
+                  value_format = "percent", show_totals = TRUE))
+  expect_true("A (36%)" %in% both)
+  expect_true("36%" %in% both)
+})

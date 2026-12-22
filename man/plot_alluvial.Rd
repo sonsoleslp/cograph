@@ -40,6 +40,9 @@ plot_alluvial(
   value_min = 0,
   value_format = c("count", "proportion", "percent"),
   value_scale = c("total", "source", "destination"),
+  node_label_format = NULL,
+  mid_label_position = NULL,
+  label_wrap = NULL,
   show_totals = FALSE,
   total_size = 4,
   total_color = "white",
@@ -118,8 +121,9 @@ plots also accept \code{"first"} and \code{"last"}. Default NULL uses
 
 \item{label_position}{Position of node labels: "beside" (default),
 "inside", "above", "below", "outside". In multi-step and
-individual-tracking plots, "beside" and "outside" label the first and
-last columns only. See \code{mid_label_position} for middle columns.}
+individual-tracking plots, "beside" and "outside" read outward from the
+first and last columns; middle columns are placed by
+\code{mid_label_position}.}
 
 \item{label_halo}{Logical: add a white halo around labels and column
 titles? Default TRUE.}
@@ -184,6 +188,17 @@ state sum to 1 (the conditional transition probability); and
 individual-tracking plots each step is scaled within itself. Node totals
 from \code{show_totals} always take their share over their own column, a
 share of the source node being 1 by construction.}
+
+\item{mid_label_position}{Position of labels for intermediate (middle)
+columns in multi-step and individual-tracking plots. Same options as
+\code{label_position}. Default NULL uses \code{label_position}, except
+that "outside" becomes "beside", there being no outward side for a middle
+column.}
+
+\item{label_wrap}{Character width to wrap node labels at, folding a long
+state name onto several lines. Line breaks already in a label, including
+one written into \code{node_label_format}, are kept and each segment is
+wrapped on its own. Default NULL (no wrapping).}
 
 \item{show_totals}{Logical: show totals on nodes? Default FALSE. Written
 according to \code{value_format} and \code{value_digits}.}

@@ -162,7 +162,7 @@ NULL
 #'   \code{"{state} (n={count})"}. \code{{count}} is written according to
 #'   \code{value_format} and \code{value_digits}, so
 #'   \code{value_format = "percent"} gives labels such as
-#'   \code{"Light (36%)"}. Default NULL (plain state name).
+#'   \code{"Light (36\%)"}. Default NULL (plain state name).
 #' @param bundle_size Controls line bundling for large datasets in
 #'   individual-tracking plots. Default NULL (no bundling). A value of 1 or
 #'   more sets the number of cases each line represents. A value in (0, 1)

@@ -1,4 +1,4 @@
-# cograph 2.7.14
+# cograph 2.7.18
 
 ## New features
 
@@ -18,21 +18,6 @@
   column, as for `show_totals`. With the default `value_format = "count"` the
   labels are the raw totals, so existing `plot_trajectories()` calls are
   unchanged.
-
-## Bug fixes
-
-* Multi-step plots label every column. With `label_position = "beside"` or
-  `"outside"` they labelled the first and last columns only, so the states of
-  the intermediate columns were never named. The outer columns still read
-  outward and the middle ones follow `mid_label_position`.
-* A column title is drawn clear of node labels placed above the nodes
-  (`label_position = "above"`), instead of being overprinted by them, and the
-  panel is extended to reach the title.
-
-# cograph 2.7.13
-
-## New features
-
 * `plot_alluvial()`, `plot_transitions()` and `plot_trajectories()` gain
   `value_format` and `value_scale`, which control the labels drawn by
   `show_values` and `show_totals`. `value_format` is `"count"` (default,
@@ -47,10 +32,15 @@
 * `value_digits` defaults to `NULL`, which means 2 decimals as before, or 0
   when `value_format = "percent"`.
 
-# cograph 2.7.12
-
 ## Bug fixes
 
+* Multi-step plots label every column. With `label_position = "beside"` or
+  `"outside"` they labelled the first and last columns only, so the states of
+  the intermediate columns were never named. The outer columns still read
+  outward and the middle ones follow `mid_label_position`.
+* A column title is drawn clear of node labels placed above the nodes
+  (`label_position = "above"`), instead of being overprinted by them, and the
+  panel is extended to reach the title.
 * `plot_alluvial()`, `plot_transitions()` and `plot_trajectories()` take
   `from_colors` and `to_colors` as a named vector keyed by state. The palette
   may name states the data does not contain (they are ignored) and may omit
@@ -63,6 +53,9 @@
   both columns of a two-column plot. Both columns are now resolved over the
   union of their alphabets, so a state keeps one colour even where the two
   columns list the states in a different order.
+* The `plot_edge_diff_forest()` example passes `show_nonsig = TRUE`. Its
+  random data has no significant edge differences, so the default
+  `show_nonsig = FALSE` stopped with an error.
 
 # cograph 2.7.11
 

@@ -189,6 +189,13 @@ individual-tracking plots each step is scaled within itself. Node totals
 from \code{show_totals} always take their share over their own column, a
 share of the source node being 1 by construction.}
 
+\item{node_label_format}{Format string for the stratum (node) labels, with
+\code{{state}} and \code{{count}} placeholders, for example
+\code{"{state} (n={count})"}. \code{{count}} is written according to
+\code{value_format} and \code{value_digits}, so
+\code{value_format = "percent"} gives labels such as
+\code{"Light (36\%)"}. Default NULL (plain state name).}
+
 \item{mid_label_position}{Position of labels for intermediate (middle)
 columns in multi-step and individual-tracking plots. Same options as
 \code{label_position}. Default NULL uses \code{label_position}, except

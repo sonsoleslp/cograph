@@ -258,6 +258,13 @@ node. Default 0.8.}
 individual-tracking plots? When FALSE, all states in a column have equal
 height. Default TRUE.}
 
+\item{node_label_format}{Format string for the stratum (node) labels, with
+\code{{state}} and \code{{count}} placeholders, for example
+\code{"{state} (n={count})"}. \code{{count}} is written according to
+\code{value_format} and \code{value_digits}, so
+\code{value_format = "percent"} gives labels such as
+\code{"Light (36\%)"}. Default NULL (plain state name).}
+
 \item{bundle_size}{Controls line bundling for large datasets in
 individual-tracking plots. Default NULL (no bundling). A value of 1 or
 more sets the number of cases each line represents. A value in (0, 1)
